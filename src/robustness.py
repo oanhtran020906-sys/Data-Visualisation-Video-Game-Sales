@@ -160,10 +160,10 @@ def main():
     def cluster_profile(pub_tbl, labels):
         d = pub_tbl[SHARE_COLS].copy() * 100
         d["Cluster"] = labels
-        d["JP_bang_0"] = (pub_tbl["JP_Sales"].values == 0)
+        d["JP_zero"] = (pub_tbl["JP_Sales"].values == 0)
         g = d.groupby("Cluster").agg(n=("NA_Share", "size"), NA=("NA_Share", "mean"), EU=("EU_Share", "mean"),
-                                     JP=("JP_Share", "mean"), Other=("Other_Share", "mean"),
-                                     so_hang_JP_bang_0=("JP_bang_0", "sum"))
+                                   JP=("JP_Share", "mean"), Other=("Other_Share", "mean"),
+                                   n_JP_zero=("JP_zero", "sum"))
         return g.sort_values("JP", ascending=False).round(1)
 
     print("\nK-means cluster profiles using raw shares (%):")

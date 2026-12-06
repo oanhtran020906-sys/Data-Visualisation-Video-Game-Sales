@@ -166,7 +166,7 @@ def main():
                 "AdjR2_Genre": weighted_adj_r2(sub[target].values, sub["Genre"], sub["Total_Region_Sales"].values),
                 "AdjR2_Platform": weighted_adj_r2(sub[target].values, sub["Platform"], sub["Total_Region_Sales"].values),
             })
-    print("\nRobustness check (JP_Share_game; sales-weighted):")
+    print("\nRobustness check (all 4 regional shares; sales-weighted):")
     print(pd.DataFrame(wrows).round(3).to_string(index=False))
 
     # ------------------------------------------------------------------------------
