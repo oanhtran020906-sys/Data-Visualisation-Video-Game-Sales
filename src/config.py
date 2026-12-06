@@ -1,8 +1,8 @@
-"""Cấu hình dùng chung cho toàn bộ pipeline (đường dẫn + tham số phân tích)."""
+"""Shared configuration for the entire pipeline (paths + analysis parameters)."""
 
 from pathlib import Path
 
-# Thư mục gốc của dự án (src/ nằm ngay dưới gốc) -> chạy từ đâu cũng đúng đường dẫn
+# Project root directory (src/ sits directly under the root)
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 DATA_RAW = PROJECT_ROOT / "data" / "raw"
@@ -11,7 +11,7 @@ FIGURES_DIR = PROJECT_ROOT / "figures"
 
 RAW_DATA_PATH = DATA_RAW / "vgsales.csv"
 
-# Tham số phân tích
-SELECTED_K = 2             # số cụm K-means
+# Analysis parameters
+SELECTED_K = 2             # number of K-means clusters
 RANDOM_STATE = 42
-MIN_TITLES_BASELINE = 10   # ngưỡng số game tối thiểu của baseline (RQ1-RQ3)
+MIN_TITLES_BASELINE = 10   # minimum title count threshold for baseline (RQ1-RQ3)

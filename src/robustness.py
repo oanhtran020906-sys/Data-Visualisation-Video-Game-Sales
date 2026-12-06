@@ -1,10 +1,10 @@
 """
 robustness.py
-Mục tiêu (RQ4): Kiểm tra độ vững vàng của các nhóm nhà phát hành theo:
-  1. Thuật toán phân cụm: K-means vs. Hierarchical Clustering (Ward) + ARI.
-  2. Phép biến đổi dữ liệu: Raw Shares vs. StandardScaler vs. CLR.
-  3. Ngưỡng số game tối thiểu: >= 5, >= 10, >= 20 game.
-  4. Giai đoạn thời gian: Pre-2000 (<2000), 2000-2008, 2009 onwards (>=2009).
+Purpose (RQ4): Test the robustness of publisher groups across:
+  1. Clustering algorithm: K-means vs. Ward hierarchical clustering + ARI.
+  2. Data transformation: raw shares vs. StandardScaler vs. CLR.
+  3. Minimum number of games: >= 5, >= 10, >= 20 titles.
+  4. Time period: Pre-2000 (<2000), 2000-2008, and 2009 onwards (>=2009).
 """
 
 import os
@@ -25,7 +25,7 @@ from src.config import (
 
 def main():
     # ------------------------------------------------------------------------------
-    # 1. Nạp dữ liệu & chuẩn hóa hàm tiện ích
+    # 1. Load data and define helper functions
     # ------------------------------------------------------------------------------
     CLEAN_GAMES_PATH = DATA_PROCESSED / "games_clean.csv"
 
@@ -35,17 +35,17 @@ def main():
 
     if os.path.exists(CLEAN_GAMES_PATH):
         games_df = pd.read_csv(CLEAN_GAMES_PATH)
-        print(f"Đã nạp dữ liệu game sạch từ: {CLEAN_GAMES_PATH} ({len(games_df):,} dòng)")
+        print(f"Loaded cleaned game data from: {CLEAN_GAMES_PATH} ({len(games_df):,} rows)")
     else:
-        raise FileNotFoundError("Chưa có data/processed/games_clean.csv. Hãy chạy bước 1 (data_preparation) trước.")
+        raise FileNotFoundError("data/processed/games_clean.csv was not found. Run step 1 (data_preparation) first.")
 
     pub_col = "Publisher_clean" if "Publisher_clean" in games_df.columns else "Publisher"
     if "Total_Region_Sales" not in games_df.columns:
         games_df["Total_Region_Sales"] = games_df[REGION_COLS].sum(axis=1)
 
-    OUTPUT_DIR = DATA_PROCESSED / "rq4"          # bảng kết quả (.csv)
+    OUTPUT_DIR = DATA_PROCESSED / "rq4"          # result tables (.csv)
     os.makedirs(OUTPUT_DIR, exist_ok=True)
-    os.makedirs(FIGURES_DIR, exist_ok=True)       # hình (.png)
+    os.makedirs(FIGURES_DIR, exist_ok=True)       # figures (.png)
 
 
     def build_publisher_table(df_in, min_games=10):
@@ -66,12 +66,12 @@ def main():
         for r_c, s_c in zip(REGION_COLS, SHARE_COLS):
             agg[s_c] = agg[r_c] / agg["Total_Region_Sales"]
         if min_games is not None and min_games > 0:
-            agg = agg[agg["unique_titles"] >= min_games].copy()      # đếm theo TÊN GAME KHÁC NHAU
+            agg = agg[agg["unique_titles"] >= min_games].copy()      # count distinct game titles
         return agg.sort_values("Total_Region_Sales", ascending=False).reset_index(drop=True)
 
 
     def clr_transform(share_matrix, eps=1e-4):
-        """Centered Log-Ratio (CLR) cho dữ liệu tỷ trọng có giá trị 0."""
+        """Centered log-ratio (CLR) transformation for share data containing zeros."""
         clipped = np.clip(share_matrix, eps, 1.0)
         renorm = clipped / clipped.sum(axis=1, keepdims=True)
         log_x = np.log(renorm)
@@ -88,13 +88,13 @@ def main():
         return model.fit_predict(X_mat)
 
     def relabel_by_jp(labels, jp_share):
-        """Đánh số lại cụm: 0 = cụm có JP_Share trung bình thấp nhất (để C0/C1 nhất quán giữa các lần chạy)."""
+        """Relabel clusters so that 0 has the lowest mean JP_Share, keeping C0/C1 consistent across runs."""
         order = pd.Series(jp_share).groupby(labels).mean().sort_values().index
         mapping = {old: new for new, old in enumerate(order)}
         return np.array([mapping[l] for l in labels])
 
     # ------------------------------------------------------------------------------
-    # 2. RQ4A: K-means vs. Hierarchical Clustering (trên baseline >= 10 game)
+    # 2. RQ4A: K-means vs. Ward hierarchical clustering (baseline >= 10 titles)
     # ------------------------------------------------------------------------------
     pub_base = build_publisher_table(games_df, min_games=10)
     X_base = pub_base[SHARE_COLS].values
@@ -103,22 +103,22 @@ def main():
     hc_base_labels = run_hierarchical(X_base, k=SELECTED_K)
     ari_km_hc = adjusted_rand_score(km_base_labels, hc_base_labels)
 
-    print("\n--- RQ4A: K-MEANS VS. HIERARCHICAL CLUSTERING (BASELINE >= 10 GAME) ---")
-    print(f"Adjusted Rand Index (ARI) giữa K-means và Hierarchical (Ward): {ari_km_hc:.4f}")
+    print("\n--- RQ4A: K-MEANS VS. HIERARCHICAL CLUSTERING (BASELINE: >= 10 TITLES) ---")
+    print(f"Adjusted Rand Index (ARI) between K-means and Ward hierarchical clustering: {ari_km_hc:.4f}")
     crosstab_km_hc = pd.crosstab(
         pd.Series(km_base_labels, name="KMeans_Cluster"),
         pd.Series(hc_base_labels, name="Hierarchical_Cluster"),
     )
-    print("Bảng đối chiếu chéo cụm (K-means vs. Hierarchical):")
+    print("Cluster cross-tabulation (K-means vs. Ward):")
     print(crosstab_km_hc)
 
-    # Vẽ Dendrogram cho Hierarchical Clustering
+    # Plot the Ward hierarchical clustering dendrogram
     linked_mat = linkage(X_base, method="ward")
     fig, ax = plt.subplots(figsize=(12, 4.8))
     dendrogram(linked_mat, truncate_mode="lastp", p=30, leaf_rotation=90., leaf_font_size=8., ax=ax)
-    ax.set_title("Dendrogram phân cụm phân cấp (Ward Linkage, rút gọn 30 nhánh cuối)")
-    ax.set_xlabel("Nhánh / Số lượng nhà phát hành")
-    ax.set_ylabel("Khoảng cách Ward")
+    ax.set_title("Ward hierarchical clustering dendrogram (truncated to the last 30 branches)")
+    ax.set_xlabel("Branch / Number of publishers")
+    ax.set_ylabel("Ward distance")
     plt.tight_layout()
     dendro_path = os.path.join(FIGURES_DIR, "rq4_hierarchical_dendrogram.png")
     plt.savefig(dendro_path, dpi=150)
@@ -126,7 +126,7 @@ def main():
 
 
     # ------------------------------------------------------------------------------
-    # 3. RQ4B: Kiểm tra độ nhạy theo Phép biến đổi dữ liệu
+    # 3. RQ4B: Sensitivity to data transformation
     # ------------------------------------------------------------------------------
     transforms = {
         "Raw_Share": X_base,
@@ -136,7 +136,7 @@ def main():
 
     transform_labels = {name: run_kmeans(mat, k=SELECTED_K) for name, mat in transforms.items()}
 
-    print("\n--- RQ4B: ĐỘ TƯƠNG ĐỒNG CỤM K-MEANS GIỮA CÁC PHÉP BIẾN ĐỔI (ARI) ---")
+    print("\n--- RQ4B: SIMILARITY OF K-MEANS CLUSTERINGS ACROSS TRANSFORMATIONS (ARI) ---")
     t_names = list(transform_labels.keys())
     ari_matrix = pd.DataFrame(index=t_names, columns=t_names, dtype=float)
     for n1 in t_names:
@@ -144,18 +144,18 @@ def main():
             ari_matrix.loc[n1, n2] = adjusted_rand_score(transform_labels[n1], transform_labels[n2])
     print(ari_matrix.round(4))
 
-    # --- Bổ sung: CLR có nhạy với hằng số eps không? ---
+    # --- Additional check: Is CLR sensitive to the eps constant? ---
     eps_rows = []
     for eps in [1e-5, 1e-4, 1e-3, 1e-2, 5e-2]:
         lab_eps = run_kmeans(clr_transform(X_base, eps=eps), k=SELECTED_K)
         eps_rows.append({"eps": eps, "ARI_vs_Raw": round(adjusted_rand_score(transform_labels["Raw_Share"], lab_eps), 3)})
-    print("\nĐộ nhạy của CLR theo eps (ARI so với Raw_Share):")
+    print("\nCLR sensitivity to eps (ARI relative to raw shares):")
     print(pd.DataFrame(eps_rows).to_string(index=False))
 
-    # --- Bổ sung: hồ sơ cụm CLR để thấy CLR đang chia theo cái gì ---
+    # --- Additional check: Profile CLR clusters to see what drives the grouping ---
     n_zero_pubs = int((pub_base[SHARE_COLS] == 0).any(axis=1).sum())
     n_jp_zero = int((pub_base["JP_Share"] == 0).sum())
-    print(f"\nSố hãng có ít nhất một tỷ trọng bằng 0: {n_zero_pubs}/{len(pub_base)} (trong đó JP = 0: {n_jp_zero})")
+    print(f"\nPublishers with at least one zero regional share: {n_zero_pubs}/{len(pub_base)} (including {n_jp_zero} with JP = 0)")
 
     def cluster_profile(pub_tbl, labels):
         d = pub_tbl[SHARE_COLS].copy() * 100
@@ -166,18 +166,18 @@ def main():
                                      so_hang_JP_bang_0=("JP_bang_0", "sum"))
         return g.sort_values("JP", ascending=False).round(1)
 
-    print("\nHồ sơ cụm K-means trên tỷ trọng thô (%):")
+    print("\nK-means cluster profiles using raw shares (%):")
     print(cluster_profile(pub_base, km_base_labels))
     for eps_show in [1e-4, 5e-2]:
         lab_clr = run_kmeans(clr_transform(X_base, eps=eps_show), k=SELECTED_K)
-        print(f"\nHồ sơ cụm K-means trên CLR, eps = {eps_show:g} (%):")
+        print(f"\nK-means cluster profiles using CLR, eps = {eps_show:g} (%):")
         print(cluster_profile(pub_base, lab_clr))
         print(pd.crosstab(pd.Series(km_base_labels, name="Raw"), pd.Series(lab_clr, name=f"CLR eps={eps_show:g}")))
-    print("=> Nếu một cụm CLR có JP ≈ 0% và gần như toàn hãng JP = 0, CLR đang chia theo 'có/không có doanh số JP',"
-          " chứ không phải theo mức độ thiên về Nhật.")
+    print("=> If a CLR cluster has JP ≈ 0% and consists almost entirely of publishers with JP = 0, CLR is separating publishers by 'any vs. no Japanese sales',"
+          "rather than by the degree of Japan focus.")
 
     # ------------------------------------------------------------------------------
-    # 4. RQ4C: Kiểm tra độ nhạy theo Ngưỡng số game tối thiểu (>= 5, >= 10, >= 20)
+    # 4. RQ4C: Sensitivity to the minimum-title threshold (>= 5, >= 10, >= 20)
     # ------------------------------------------------------------------------------
     thresholds = [5, 10, 20]
     thresh_rows = []
@@ -200,10 +200,10 @@ def main():
         })
 
     thresh_df = pd.DataFrame(thresh_rows)
-    print("\n--- RQ4C: SO SÁNH THEO NGƯỠNG SỐ GAME TỐI THIỂU ---")
+    print("\n--- RQ4C: COMPARISON ACROSS MINIMUM-TITLE THRESHOLDS ---")
     print(thresh_df.to_string(index=False))
 
-    # Tính ARI trên tập giao các nhà phát hành chung giữa ngưỡng >= 10 và >= 5 / >= 20
+    # Calculate ARI on publishers shared by the >= 10 threshold and the >= 5 / >= 20 thresholds
     def _ari_common(th_a, th_b):
         common = sorted(set(thresh_cluster_maps[th_a]) & set(thresh_cluster_maps[th_b]))
         lab_a = [thresh_cluster_maps[th_a][p] for p in common]
@@ -212,12 +212,12 @@ def main():
 
     n_5, ari_10_5 = _ari_common(10, 5)
     n_20, ari_10_20 = _ari_common(10, 20)
-    print(f"ARI (hãng chung giữa >=10 và >=5 game, n={n_5}): {ari_10_5:.4f}")
-    print(f"ARI (hãng chung giữa >=10 và >=20 game, n={n_20}): {ari_10_20:.4f}")
+    print(f"ARI (publishers shared by >= 10 and >= 5 titles, n={n_5}): {ari_10_5:.4f}")
+    print(f"ARI (publishers shared by >= 10 and >= 20 titles, n={n_20}): {ari_10_20:.4f}")
 
 
     # ------------------------------------------------------------------------------
-    # 5. RQ4D: Phân tích theo 3 Giai đoạn thời gian (Pre-2000, 2000-2008, >=2009)
+    # 5. RQ4D: Analysis across three time periods (Pre-2000, 2000-2008, >=2009)
     # ------------------------------------------------------------------------------
     if "Year_clean" in games_df.columns:
         year_col = "Year_clean"
@@ -233,7 +233,7 @@ def main():
 
     era_summary_rows = []
     for era_name, era_slice in eras:
-        # Dùng min_games=5 cho từng giai đoạn để giữ đủ số hãng đại diện trong mỗi thời kỳ
+        # Use min_games=5 in each period to retain a sufficient number of representative publishers
         pub_era = build_publisher_table(era_slice, min_games=5)
         era_total_sales = pub_era["Total_Region_Sales"].sum()
         era_weighted_shares = {
@@ -246,7 +246,7 @@ def main():
             c_counts = pub_era["Cluster"].value_counts().sort_index().to_dict()
             jp_clusters_str = ", ".join([f"C{c}:{c_means.loc[c, 'JP_Share']:.1f}%(n={c_counts.get(c,0)})" for c in sorted(c_means.index)])
         else:
-            jp_clusters_str = "Không đủ số hãng"
+            jp_clusters_str = "Not enough publishers"
 
         era_summary_rows.append({
             "Era": era_name,
@@ -260,10 +260,10 @@ def main():
         })
 
     era_df = pd.DataFrame(era_summary_rows)
-    print("\n--- RQ4D: BIẾN ĐỘNG THỊ TRƯỜNG & PHÂN CỤM THEO 3 GIAI ĐOẠN THỜI GIAN ---")
+    print("\n--- RQ4D: MARKET CHANGES AND CLUSTERING ACROSS THREE TIME PERIODS ---")
     print(era_df.to_string(index=False))
 
-    # Biểu đồ xu hướng thị phần 4 vùng qua 3 giai đoạn thời gian
+    # Plot the four regional sales shares across the three time periods
     fig, ax = plt.subplots(figsize=(8.5, 4.5))
     x_idx = np.arange(len(era_df))
     width = 0.18
@@ -275,11 +275,11 @@ def main():
     ]):
         ax.bar(x_idx + (i - 1.5) * width, era_df[col_name], width=width, label=label_txt)
 
-    ax.set_title("Thị phần doanh số theo khu vực qua 3 giai đoạn thời gian (hãng >= 5 game)")
+    ax.set_title("Regional sales shares across three time periods (publishers with >= 5 titles)")
     ax.set_xticks(x_idx)
     ax.set_xticklabels(era_df["Era"])
-    ax.set_ylabel("Tỷ trọng doanh số (%)")
-    ax.legend(title="Khu vực")
+    ax.set_ylabel("Share of regional sales (%)")
+    ax.legend(title="Region")
     ax.grid(True, axis="y", alpha=0.3)
 
     plt.tight_layout()
@@ -288,8 +288,8 @@ def main():
     plt.show()
 
     # ------------------------------------------------------------------------------
-    # 5b. RQ4D (bổ sung): CÙNG MỘT HÃNG có giữ nhóm qua các giai đoạn không?
-    #     Gán hồ sơ của hãng trong từng giai đoạn vào TÂM CỤM BASELINE (trục cố định)
+    # 5b. RQ4D (additional): Does the same publisher remain in the same group across periods?
+    #     Assign each publisher's profile in each period to the FIXED BASELINE CLUSTER CENTRES
     # ------------------------------------------------------------------------------
     base_labels = relabel_by_jp(km_base_labels, pub_base["JP_Share"].values)
     centroids = pd.DataFrame(X_base).groupby(base_labels).mean().values          # K x 4
@@ -298,29 +298,29 @@ def main():
     stay_rows = []
     for era_name, era_slice in eras:
         pe = build_publisher_table(era_slice, min_games=5)
-        pe = pe[pe["Publisher"].isin(base_map)].copy()                           # chỉ hãng thuộc baseline
+        pe = pe[pe["Publisher"].isin(base_map)].copy()                           # baseline publishers only
         d2 = ((pe[SHARE_COLS].values[:, None, :] - centroids[None, :, :]) ** 2).sum(axis=2)
         pe["Assigned"] = d2.argmin(axis=1)
         pe["Baseline"] = pe["Publisher"].map(base_map)
         stay_rows.append({
             "Era": era_name,
             "Publishers": len(pe),
-            "Giu_dung_nhom_baseline_%": round((pe["Assigned"] == pe["Baseline"]).mean() * 100, 1),
+            "Keep_Baseline_Group_%": round((pe["Assigned"] == pe["Baseline"]).mean() * 100, 1),
             "ARI_vs_baseline": round(adjusted_rand_score(pe["Baseline"], pe["Assigned"]), 3),
         })
     stay_df = pd.DataFrame(stay_rows)
-    print("\n--- RQ4D (bổ sung): ĐỘ ỔN ĐỊNH NHÓM CỦA TỪNG HÃNG QUA CÁC GIAI ĐOẠN ---")
+    print("\n--- RQ4D (additional): PUBLISHER-LEVEL GROUP STABILITY ACROSS TIME PERIODS ---")
     print(stay_df.to_string(index=False))
     stay_df.to_csv(os.path.join(OUTPUT_DIR, "rq4_era_stability.csv"), index=False)
 
     # ------------------------------------------------------------------------------
-    # 6. Lưu kết quả Phần 4
+    # 6. Save RQ4 results
     # ------------------------------------------------------------------------------
     ari_matrix.to_csv(os.path.join(OUTPUT_DIR, "rq4_transform_ari.csv"))
     thresh_df.to_csv(os.path.join(OUTPUT_DIR, "rq4_threshold_sensitivity.csv"), index=False)
     era_df.to_csv(os.path.join(OUTPUT_DIR, "rq4_era_comparison.csv"), index=False)
 
-    print("\nĐã lưu kết quả bước 4 tại:", OUTPUT_DIR, "và", FIGURES_DIR)
+    print("\nSaved RQ4 results to:", OUTPUT_DIR, "and", FIGURES_DIR)
     print(f"  - {dendro_path}")
     print(f"  - {era_plot_path}")
     print(f"  - {os.path.join(OUTPUT_DIR, 'rq4_transform_ari.csv')}")
