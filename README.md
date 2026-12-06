@@ -1,1 +1,288 @@
-# Data-Visualisation-Video-Game-Sales
+# Regional Taste Profiles in the Video Game Market
+
+Analysis of regional sales structures (NA, EU, JP, Other) of video game publishers using **PCA + K-means**, with robustness validated via hierarchical clustering (Ward). Dataset: `vgsales.csv`.
+
+Individual final course project – *Research Through Data Visualisation* (Faculty of Data Science and Artificial Intelligence, National Economics University).
+
+## Table of Contents
+
+1. [Research Questions](#1-research-questions)
+2. [Directory Structure](#2-directory-structure)
+3. [Environment and Exact Reproducibility](#3-environment-and-exact-reproducibility)
+4. [Input Data](#4-input-data)
+5. [Step-by-Step Setup](#5-step-by-step-setup)
+6. [How to Run](#6-how-to-run)
+7. [Pipeline Step Details](#7-pipeline-step-details)
+8. [Parameters and Random Seeds](#8-parameters-and-random-seeds)
+9. [Checking Whether Results Match](#9-checking-whether-results-match)
+10. [Troubleshooting](#10-troubleshooting)
+
+---
+
+## 1. Research Questions
+
+| RQ | Description | Run in |
+|---|---|---|
+| RQ1 | How many distinct publisher groups exist in terms of regional sales structure (NA, EU, JP, Other)? | Step 2 |
+| RQ2 | What are the main axes of variation; does the "West vs. Japan" axis dominate? | Step 2 |
+| RQ3 | How do the clusters relate to Genre and Platform; are regional differences more closely tied to Genre or Platform? | Step 3 |
+| RQ4 | Are the results robust when changing the algorithm (K-means vs. Ward), data transformations, minimum game-count thresholds, and time periods? | Step 4 |
+
+Core techniques: PCA + K-means, validated with hierarchical clustering (Ward) and the Adjusted Rand Index (ARI).
+
+## 2. Directory Structure
+
+```text
+Data-Visualisation/
+├── data/
+│   ├── raw/            # vgsales.csv (raw data, DO NOT edit)
+│   └── processed/      # games_clean.csv, publishers_*.csv, and result tables rq1_rq2/, rq3/, rq4/
+├── figures/            # exported figures (.png) for the paper and slides
+├── notebooks/
+│   ├── 01_data_preparing.ipynb        # step 1
+│   ├── 02_rq1_rq2_pca_kmeans.ipynb    # step 2
+│   ├── 03_rq3_genre_platform.ipynb    # step 3
+│   └── 04_rq4_robustness.ipynb        # step 4
+├── references/         # reference materials
+├── slides/             # defense presentation slides
+├── src/
+│   ├── config.py              # paths + parameters (SELECTED_K, RANDOM_STATE, ...)
+│   ├── data_preparation.py    # step 1: data cleaning, publisher-level tables
+│   ├── pca_kmeans.py          # step 2: RQ1 (K-means) + RQ2 (PCA)
+│   ├── genre_platform.py      # step 3: RQ3 (Genre vs. Platform)
+│   ├── robustness.py          # step 4: RQ4 (robustness checks)
+│   └── run_all.py             # run all 4 steps sequentially
+├── README.md
+└── requirements.txt
+```
+
+All analysis logic resides inside `src/`. Notebooks simply call each module's `main()` function and display outputs, so running via notebook or terminal produces identical results.
+
+## 3. Environment and Exact Reproducibility
+
+Results depend on four factors. To match the numbers reported in the paper, all four must align.
+
+| Factor | Notes |
+|---|---|
+| **Data** | Exact original `vgsales.csv` file, not manually edited (see Section 4 and checksum in Section 9). |
+| **Parameters** | Exact values in `src/config.py`, especially `SELECTED_K` (see Section 8). |
+| **Random seeds** | Fixed (`random_state=42`, `n_init=20`, PERMANOVA permutations seed `42`); no modification needed. |
+| **Library versions** | K-means and numerical operations can vary slightly across scikit-learn/NumPy versions or operating systems. Install the exact versions below. |
+
+**Environment that produced the reported results** (fill in once for others to verify against):
+
+| Item | Value |
+|---|---|
+| Python | `<fill in, e.g., 3.11.x>` |
+| Operating System | `<fill in>` |
+| numpy / pandas / matplotlib / scipy / scikit-learn | `<fill in>` |
+
+Retrieve the versions currently in use with the following command (run inside the exact environment that generated the results):
+
+```bash
+python --version
+pip list --format=freeze | grep -iE "^(numpy|pandas|matplotlib|scipy|scikit-learn)=="
+```
+
+On Windows PowerShell, replace `grep -iE` with `findstr /R /I "^numpy== ^pandas== ^matplotlib== ^scipy== ^scikit-learn=="`.
+
+After filling this in, update `requirements.txt` to pinned versions (e.g., `pandas==2.2.3`) so others install exact matches. The current file only sets lower bounds (`>=`), which runs fine but does not guarantee matching every decimal digit.
+
+Minimum requirements to run the code: `scikit-learn >= 1.2` (uses `AgglomerativeClustering(metric=...)`), `pandas >= 2.0`.
+
+## 4. Input Data
+
+- **File:** `data/raw/vgsales.csv`
+- **Source:** `<fill in download link, e.g., Kaggle page for the Video Game Sales dataset>`
+- **Columns used:** `Rank, Name, Platform, Year, Genre, Publisher, NA_Sales, EU_Sales, JP_Sales, Other_Sales, Global_Sales` (sales in millions of copies).
+- Do not edit this file. All cleaning steps are implemented in code (`src/data_preparation.py`) and logged via console output.
+
+Raw data is excluded from the repository if restricted by licensing or file size; users must download it separately and place it at the path above.
+
+## 5. Step-by-Step Setup
+
+**Step 1. Get the source code** and open the root folder `Data-Visualisation/` in VS Code (*File → Open Folder*).
+
+**Step 2. Create a virtual environment** (run in a terminal from the root folder):
+
+```bash
+python -m venv .venv
+```
+
+**Step 3. Activate the environment:**
+
+```bash
+# Windows PowerShell
+.venv\Scripts\Activate.ps1
+# Windows cmd
+.venv\Scripts\activate.bat
+# macOS / Linux
+source .venv/bin/activate
+```
+
+If PowerShell reports an execution policy error, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once and activate again.
+
+**Step 4. Install dependencies:**
+
+```bash
+pip install -r requirements.txt
+```
+
+**Step 5. Install VS Code extensions:** *Python* and *Jupyter* (by Microsoft).
+
+**Step 6. Select the notebook kernel:** open any notebook, click *Select Kernel* (top right) → *Python Environments* → choose `.venv`.
+
+**Step 7. Place the dataset:** copy `vgsales.csv` into `data/raw/`.
+
+## 6. How to Run
+
+Always run from the **project root directory** (where `src/` and `README.md` reside). There are two ways; choose one.
+
+### Option A: Using Notebooks
+
+Open and run *Run All* sequentially in order:
+
+| Order | Notebook | Prerequisite |
+|---|---|---|
+| 1 | `notebooks/data_preparing.ipynb` | None |
+| 2 | `notebooks/rq1_rq2_pca_kmeans.ipynb` | 01 |
+| 3 | `notebooks/rq3_genre_platform.ipynb` | 01 and 02 |
+| 4 | `notebooks/rq4_robustness.ipynb` | 01 |
+
+Each notebook contains a markdown cell stating the RQ, inputs → outputs, methodology, and how to read the results, alongside a cell for your own interpretation notes.
+
+### Option B: Using the Terminal
+
+Run the entire pipeline with a single command:
+
+```bash
+python -m src.run_all
+```
+
+Or run each step sequentially:
+
+```bash
+python -m src.data_preparation
+python -m src.pca_kmeans
+python -m src.genre_platform
+python -m src.robustness
+```
+
+`run_all` automatically uses the non-interactive backend (`Agg`), saving figures directly to `figures/`. When running individual modules via terminal, `plt.show()` may open a GUI window and block execution; prevent this by setting the environment variable beforehand:
+
+```bash
+# macOS / Linux
+MPLBACKEND=Agg python -m src.pca_kmeans
+# Windows PowerShell
+$env:MPLBACKEND="Agg"; python -m src.pca_kmeans
+```
+
+Re-running at any time overwrites previous output files; no manual cleanup is necessary.
+
+## 7. Pipeline Step Details
+
+### Step 1. Data Preparation (`src/data_preparation.py`)
+
+- **Input:** `data/raw/vgsales.csv`
+- **Output:** `data/processed/games_clean.csv`, `publishers_all.csv`, `publishers_min10.csv`
+- **Tasks:**
+  1. Audit raw data quality (missing values, `Unknown` Publisher, discrepancy between `Global_Sales` and the sum of the 4 regions, year range).
+  2. Standardize Publisher names using a controlled mapping dictionary `PUBLISHER_MAP` (no automated fuzzy matching).
+  3. Drop rows with missing or unknown Publisher, rows where the sum of the 4 regional sales is $\le 0$, rows with `Year > 2016`, and duplicate `Name + Platform + Year` entries (retaining the first entry, i.e., smaller Rank).
+  4. Assign `Era` labels: pre-2000, 2000–2008, 2009 onward.
+  5. Aggregate by publisher and compute 4-region shares (summing to 1, verified via an `assert` check).
+  6. Generate the baseline table `publishers_min10.csv`: publishers with at least 10 distinct game titles (`unique_titles >= 10`).
+
+### Step 2. RQ1 and RQ2 (`src/pca_kmeans.py`)
+
+- **Input:** `data/processed/publishers_min10.csv`
+- **Output:** `data/processed/rq1_rq2/` containing `publishers_min10_clustered.csv`, `pca_loadings.csv`, `rq1_cluster_summary.csv`; figures `figures/rq1_k_selection.png`, `figures/rq1_boundary_jp_share_hist.png`, `figures/rq2_pca_clusters_biplot.png`
+- **Tasks:** evaluate $K = 2\dots 8$ using inertia and silhouette scores; run K-means with `SELECTED_K`; compare against Ward; flag publishers in transition zones; run 4-component PCA on the 4 regional shares and generate a biplot.
+
+### Step 3. RQ3 (`src/genre_platform.py`)
+
+- **Input:** `data/processed/rq1_rq2/publishers_min10_clustered.csv`, `data/processed/games_clean.csv`
+- **Output:** `data/processed/rq3/` containing `rq3_genre_vs_platform_kruskal.csv`, `rq3_top_genre_by_cluster.csv`, `rq3_top_platform_by_cluster.csv`, `rq3_publisher_level_permanova.csv`, `rq3_publisher_level_variation_partitioning.csv`; figures `figures/rq3_genre_platform_by_cluster.png`, `figures/rq3_eta_squared_comparison.png`
+- **Tasks:** describe Genre/Platform composition by cluster; compare Genre vs. Platform at the game-record level (Kruskal–Wallis, $\eta^2$) and at the publisher level (PERMANOVA, variation partitioning via adjusted $R^2$, 999 permutations).
+
+### Step 4. RQ4 (`src/robustness.py`)
+
+- **Input:** `data/processed/games_clean.csv`
+- **Output:** `data/processed/rq4/` containing `rq4_transform_ari.csv`, `rq4_threshold_sensitivity.csv`, `rq4_era_comparison.csv`, `rq4_era_stability.csv`; figures `figures/rq4_hierarchical_dendrogram.png`, `figures/rq4_era_regional_shares.png`
+- **Tasks:** compare K-means vs. Ward (ARI); compare three transformations (raw shares, StandardScaler, CLR) and CLR sensitivity to `eps`; compare three game-count thresholds ($\ge 5$, $\ge 10$, $\ge 20$); compare three time eras and per-publisher cluster stability across eras.
+
+## 8. Parameters and Random Seeds
+
+**Configurable parameters in `src/config.py`:**
+
+| Parameter | Meaning | Value |
+|---|---|---|
+| `SELECTED_K` | Number of K-means clusters used for RQ1–RQ4 | Default in file is currently `2`. **Must be set to the exact $K$ used to generate the reported results:** `<fill in K from paper>` |
+| `RANDOM_STATE` | Shared random seed | `42` |
+| `MIN_TITLES_BASELINE` | Minimum distinct game titles for baseline | `10` |
+
+**Other constants currently hardcoded in the scripts (not in `config.py`):**
+
+| Constant | Value | Where used |
+|---|---|---|
+| `KMeans(random_state, n_init)` | `42`, `20` | Steps 2 and 4 |
+| Tested $K$ range | `2…8` | Step 2 |
+| Individual silhouette threshold for "transition" group | `< 0.25` | Step 2 |
+| "Transition" `JP_Share` band (descriptive only) | `20%–50%` | Step 2 |
+| Number of permutations and seed for PERMANOVA / variation partitioning | `999`, `42` | Step 3 |
+| CLR `eps` (default) and tested values | `1e-4`; `1e-5, 1e-4, 1e-3, 1e-2, 5e-2` | Step 4 |
+| Tested game-count thresholds | `5, 10, 20` | Step 4 |
+| Era cutoffs | `<2000`, `2000–2008`, `≥2009`; each era uses publishers with $\ge 5$ games | Step 4 |
+| Maximum valid year | `2016` | Step 1 |
+
+To test another $K$, simply update `SELECTED_K` and re-run from Step 2 onward. Step 1 does not depend on $K$, whereas Steps 2, 3, and 4 all do.
+
+## 9. Checking Whether Results Match
+
+After running, verify in the order below. If any step diverges, stop and resolve that step first, as downstream steps inherit discrepancies.
+
+**9.1. Raw data checksum**
+
+```bash
+# macOS / Linux
+shasum -a 256 data/raw/vgsales.csv
+# Windows
+certutil -hashfile data\raw\vgsales.csv SHA256
+```
+
+SHA-256 of the file used in the paper: `<fill in>`. If it differs, you are using a different version of the dataset and results will not match.
+
+**9.2. Step 1 metrics** (read from Step 1 console output)
+
+| Metric | Value in paper |
+|---|---|
+| Raw dataset shape (rows $\times$ columns) | `<fill in>` |
+| Valid rows after cleaning | `<fill in>` |
+| Total number of publishers | `<fill in>` |
+| Publishers with $\ge 10$ games (baseline) | `<fill in>` |
+
+**9.3. Metrics from later steps**
+
+| Metric | Where to find | Value in paper |
+|---|---|---|
+| Silhouette scores for $K = 2\dots 8$ | Printed in Step 2 | `<fill in>` |
+| Explained variance of PC1, PC2 | Printed in Step 2 | `<fill in>` |
+| ARI K-means vs. Ward | Printed in Step 4 | `<fill in>` |
+| Mean $\eta^2$ for Genre and Platform | Printed in Step 3 | `<fill in>` |
+
+**9.4. Comparing output files:** compare `data/processed/rq1_rq2/publishers_min10_clustered.csv` (column `Cluster`) and the tables in `rq3/`, `rq4/` against the author's reference files. Matching integer counts and cluster assignments is required; differences from the 6th decimal place onward are normal across library versions.
+
+Note: K-means cluster labels (`0`, `1`, …) are arbitrary. Compare clusters by regional share profiles or the list of publishers in each cluster rather than by label number.
+
+## 10. Troubleshooting
+
+| Symptom | Cause and fix |
+|---|---|
+| `FileNotFoundError: ... vgsales.csv` | File not placed in `data/raw/` or incorrect filename. |
+| `FileNotFoundError: ... publishers_min10.csv` (or `games_clean.csv`, `..._clustered.csv`) | Previous step has not been executed. Run in order 1 → 2 → 3 → 4. |
+| `ModuleNotFoundError: No module named 'src'` | Not running from the root directory. `cd` to the root folder and run `python -m src.<module_name>`. For notebooks, select the `.venv` kernel and open the root folder in VS Code. |
+| `TypeError: ... unexpected keyword argument 'metric'` | `scikit-learn` is outdated. Run `pip install -U "scikit-learn>=1.2"`. |
+| Terminal hangs after printing a step | `plt.show()` is waiting for the figure window to close. Close the window, or set `MPLBACKEND=Agg` (Section 6). |
+| Non-ASCII characters garbled in Windows terminal | Set `PYTHONUTF8=1` (PowerShell: `$env:PYTHONUTF8="1"`) and re-run. |
+| Numbers slightly off from the paper | Check in order: data checksum, `SELECTED_K`, library versions (Sections 3, 8, 9). |
+| Notebook cannot detect the `.venv` kernel | Run `pip install ipykernel` inside `.venv`, then run *Developer: Reload Window* in VS Code. |
